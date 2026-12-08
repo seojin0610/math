@@ -2,137 +2,212 @@ import streamlit as st
 import pandas as pd
 
 # 1. 웹 페이지 기본 설정
-st.set_page_config(page_title="미적분Ⅰ 탐구: 직접 입력 기온 예측기", layout="wide")
+st.set_page_config(page_title="미적분 탐구: 전진법과 이차도함수 기온 예측", layout="wide")
 
-st.title("🌡️ 미적분Ⅰ 탐구: 내가 입력한 데이터로 기온 예측하기")
+st.title("🌡️ 미적분 탐구: 전진법(Marching Method)과 이차도함수 기온 예측기")
 st.markdown("""
-CSV 파일 없이 **원하는 기온 데이터를 직접 입력**하여, 미분의 원리(평균변화율과 접선의 기울기 근사)로 
-**미래의 기온을 예측**해 보는 탐구 프로그램입니다.
+단기 변화율($f'$)을 이용해 다음 단계를 예측하는 **전진법(Marching Method)**과, 
+변화의 가속·둔화를 판단하는 **이차도함수($f''$)**의 원리를 직접 데이터를 입력하며 탐구하는 프로그램입니다.
 """)
 
-# 2. 수학적 원리 설명 섹션
-with st.expander("📘 탐구 보고서용 수학적 원리 보기 (클릭해서 열기)", expanded=True):
+# 2. 책 속 수학적 원리 설명 섹션
+with st.expander("📘 탐구 보고서용 수학적 원리 (1차 근사 · 전진법 · 이차도함수)", expanded=True):
     st.markdown(r"""
-    #### ① 평균변화율을 이용한 순간변화율(미분계수) 근사
-    시각 $t$에서의 기온을 $T(t)$라고 할 때, 최근 3시간 동안의 **평균변화율($r$)**은 다음과 같습니다.
-    $$r = \frac{\Delta T}{\Delta t} = \frac{T(t) - T(t-3)}{3}$$
-    우리는 이 평균변화율 $r$을 현재 시각 $t$에서의 **순간변화율(접선의 기울기) $T'(t)$의 근삿값**으로 사용합니다.
+    #### ① 단기간의 변화를 예측하는 수식 (일차 근사)
+    시각 $t$에서의 기온을 $f(t)$라고 할 때, 직전 시간 간격 $\Delta t$ 동안의 변화율을 순간변화율 $f'(t)$로 근사하면 $\Delta t$ 후의 기온은 다음과 같이 예측할 수 있습니다.
+    $$f(t + \Delta t) = f(t) + f'(t)\Delta t$$
+    *(예: 어제 기온이 13°C, 오늘 기온이 15°C라면 온도 상승폭 $f'(t)=+2^\circ\text{C/일}$이므로 내일 기온은 $15 + 2 \times 1 = 17^\circ\text{C}$로 예측)*
 
-    #### ② 일차근사(선형근사)를 이용한 $h$시간 뒤 예측 기온
-    기온이 짧은 시간 $h$ 동안 현재의 변화율 $r$을 유지하며 변한다고 가정하면, $h$시간 뒤의 예측 기온 $\hat{T}(t+h)$는 **접선의 방정식**을 통해 다음과 같이 계산됩니다.
-    $$\hat{T}(t+h) = T(t) + r \cdot h$$
+    #### ② 전진법 (Marching Method)
+    기울기 $f'(t)$는 시간이 지남에 따라 계속 변하므로, 한 번의 직선 기울기로 먼 미래까지 예측하면 실제 온도와 큰 오차가 생깁니다. 
+    따라서 **짧은 간격($\Delta t$)마다 새로운 관측값으로 기울기 $f'(t)$를 매번 갱신**하면서 한 걸음씩 전진하듯 다음 기온을 예측합니다.
+
+    #### ③ 이차도함수 $f''(t)$와 가속화 vs 안정화
+    * **일차도함수 $f'(t)$ (기울기):** 기온이 올라가는지($f' > 0$) 내려가는지($f' < 0$) 방향을 알려줍니다.
+    * **이차도함수 $f''(t)$ (기울기의 변화율):** 변화 속도가 빨라지는지 둔화되는지를 알려줍니다.
+      * $f'(t) > 0$ 이고 **$f''(t) > 0$ (아래로 볼록):** 기온 상승폭이 점점 커지는 **가속화(상승작용)** 상태
+      * $f'(t) > 0$ 이고 **$f''(t) < 0$ (위로 볼록):** 기온 상승폭이 점점 줄어드는 **안정화(둔화)** 상태
     """)
 
 st.divider()
 
-# 3. 입력 방식 선택 탭
-tab1, tab2 = st.tabs(["🔢 1. 간편 모드 (4개 기온 직접 입력)", "📊 2. 표 입력 모드 (여러 시간대 직접 작성)"])
+# 3. 3가지 탐구 탭 구성
+tab1, tab2, tab3 = st.tabs([
+    "1️⃣ 단기 예측 & 가속/안정화 진단",
+    "2️⃣ 전진법(Marching Method) 시뮬레이션",
+    "3️⃣ 직선 예측 vs 전진법 오차 비교"
+])
 
-# ==========================================
-# 탭 1: 4개의 기온 숫자만 넣어서 바로 예측하기
-# ==========================================
+# ==============================================================================
+# 탭 1: 책 164~165쪽 & 171쪽 원리 (직전 3개 데이터로 f', f'' 계산 및 다음 단계 예측)
+# ==============================================================================
 with tab1:
-    st.subheader("최근 기온 4개를 직접 입력해 보세요")
-    st.caption("예시: 오늘 아침 6시~9시의 기온을 입력하면 10시(또는 h시간 뒤) 기온을 예측합니다.")
+    st.subheader("직전 3개 시점의 기온을 입력하여 다음 시점 예측하기")
+    st.caption("시간 간격(Δt)이 일정한 3개의 기온(예: 그제·어제·오늘, 또는 2시간 전·1시간 전·현재)을 입력하세요.")
 
-    col_in1, col_in2, col_in3, col_in4 = st.columns(4)
-    with col_in1:
-        t_minus_3 = st.number_input("3시간 전 기온 T(t-3) (°C)", value=10.0, step=0.5, format="%.1f")
-    with col_in2:
-        t_minus_2 = st.number_input("2시간 전 기온 T(t-2) (°C)", value=11.2, step=0.5, format="%.1f")
-    with col_in3:
-        t_minus_1 = st.number_input("1시간 전 기온 T(t-1) (°C)", value=12.5, step=0.5, format="%.1f")
-    with col_in4:
-        t_now = st.number_input("현재 기온 T(t) (°C)", value=14.0, step=0.5, format="%.1f")
+    col_unit, col_dt = st.columns(2)
+    with col_unit:
+        unit = st.selectbox("시간 단위 선택", ["일 (Day)", "시간 (Hour)"], index=0)
+        unit_short = "일" if "일" in unit else "시간"
+    with col_dt:
+        dt = st.number_input(f"관측 시간 간격 Δt ({unit_short})", min_value=1, max_value=24, value=1)
 
-    h_hours = st.slider("몇 시간 뒤(h)의 기온을 예측할까요?", min_value=1, max_value=6, value=1)
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        f_prev2 = st.number_input(f"2단계 전 기온 f(t - 2Δt) (°C)", value=12.0, step=0.5, format="%.1f")
+    with c2:
+        f_prev1 = st.number_input(f"1단계 전 기온 f(t - Δt) (°C)", value=13.0, step=0.5, format="%.1f")
+    with c3:
+        f_now = st.number_input(f"현재 기온 f(t) (°C)", value=15.0, step=0.5, format="%.1f")
 
-    # 미분 원리 계산
-    r = (t_now - t_minus_3) / 3.0
-    t_pred = t_now + r * h_hours
+    # 일차도함수(최근 변화율) 근사: f'(t) ≈ (f(t) - f(t - Δt)) / Δt
+    f_prime_prev = (f_prev1 - f_prev2) / dt
+    f_prime_now = (f_now - f_prev1) / dt
+
+    # 이차도함수(기울기의 변화율) 근사: f''(t) ≈ (f'(t) - f'(t - Δt)) / Δt
+    f_double_prime = (f_prime_now - f_prime_prev) / dt
+
+    # 다음 시점 예측: f(t + Δt) = f(t) + f'(t) * Δt
+    f_next_1st = f_now + f_prime_now * dt
+    # (심화) 이차도함수(가속도)까지 반영한 2차 테일러 근사 예측: f(t) + f'(t)Δt + 0.5 * f''(t) * (Δt)^2
+    f_next_2nd = f_now + f_prime_now * dt + 0.5 * f_double_prime * (dt ** 2)
 
     st.markdown("---")
-    st.subheader("🎯 계산 및 예측 결과")
+    st.subheader("📊 미분 분석 및 예측 결과")
 
-    res_col1, res_col2, res_col3 = st.columns(3)
-    res_col1.metric("최근 3시간 평균변화율 (r)", f"{r:+.2f} °C/시간", help="(현재 기온 - 3시간 전 기온) ÷ 3")
-    res_col2.metric(f"{h_hours}시간 뒤 예측 기온", f"{t_pred:.2f} °C", f"{r * h_hours:+.2f} °C 변화 예상")
-    
-    # 실제 기온을 입력해 오차까지 바로 확인하는 기능
-    with res_col3:
-        actual_future = st.number_input(f"(선택) 실제 관측된 {h_hours}시간 뒤 기온 (°C)", value=t_pred, step=0.1, format="%.2f")
-        error_val = abs(actual_future - t_pred)
-        st.write(f"👉 **예측 오차(|실제 - 예측|):** `{error_val:.2f} °C`")
-
-    # 그래프 시각화 (과거 3시간 ~ 현재 ~ 미래 예측)
-    st.markdown("**📈 기온 변화 추이 및 접선 방향 예측 그래프**")
-    time_labels = ["3시간 전 (t-3)", "2시간 전 (t-2)", "1시간 전 (t-1)", "현재 (t)", f"{h_hours}시간 뒤 예측 (t+{h_hours})"]
-    
-    chart_df = pd.DataFrame({
-        "시점": time_labels,
-        "실제 입력 기온 (°C)": [t_minus_3, t_minus_2, t_minus_1, t_now, None],
-        "접선 기반 예측 기온 (°C)": [None, None, None, t_now, t_pred]
-    }).set_index("시점")
-
-    st.line_chart(chart_df, color=["#1f77b4", "#ff7f0e"])
-
-
-# ==========================================
-# 탭 2: 표에 여러 시간대의 기온을 직접 적어 넣기
-# ==========================================
-with tab2:
-    st.subheader("표의 숫자를 직접 클릭해서 수정하거나 행을 추가해 보세요")
-    st.caption("아래 표의 '기온(°C)' 칸을 더블클릭하면 원하는 숫자로 바꿀 수 있습니다. 맨 아래 '+'를 눌러 시간을 더 추가할 수도 있습니다.")
-
-    # 기본 샘플 데이터 제공 (사용자가 바로 수정 가능)
-    default_data = pd.DataFrame({
-        "시각": ["06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"],
-        "기온(°C)": [8.0, 8.5, 9.8, 11.5, 13.4, 15.2, 16.8, 17.5, 17.3, 16.5]
-    })
-
-    # 사용자가 직접 편집 가능한 데이터 에디터
-    edited_df = st.data_editor(
-        default_data,
-        num_rows="dynamic",
-        use_container_width=True
+    m1, m2, m3 = st.columns(3)
+    m1.metric(
+        f"현재 일차도함수 f'(t)",
+        f"{f_prime_now:+.2f} °C/{unit_short}",
+        f"직전 기울기 대비 {f_prime_now - f_prime_prev:+.2f}"
+    )
+    m2.metric(
+        f"이차도함수 f''(t)",
+        f"{f_double_prime:+.2f} °C/{unit_short}²",
+        "가속화(양수) / 안정화(음수)"
+    )
+    m3.metric(
+        f"다음({dt}{unit_short} 후) 예측 기온 [1차 근사]",
+        f"{f_next_1st:.2f} °C",
+        f"2차 근사(가속도 반영) 시: {f_next_2nd:.2f} °C"
     )
 
-    if len(edited_df) >= 4:
-        df_calc = edited_df.copy()
-        df_calc['기온(°C)'] = pd.to_numeric(df_calc['기온(°C)'], errors='coerce')
-        df_calc['기온(°C)'] = df_calc['기온(°C)'].interpolate(method='linear').bfill().ffill()
+    # 책 171쪽 내용 기반 가속화/안정화 상태 자동 해석
+    if f_prime_now > 0 and f_double_prime > 0:
+        st.warning("🔥 **가속화(상승작용) 국면:** 일차도함수($f'>0$)와 이차도함수($f''>0$)가 모두 양수입니다. 기온 상승 속도가 점점 빨라지고 있어 1차 직선 예측보다 실제 기온이 더 높게 올라갈 가능성이 큽니다.")
+    elif f_prime_now > 0 and f_double_prime < 0:
+        st.info("🌿 **안정화(둔화) 국면:** 기온은 오르고 있지만($f'>0$), 이차도함수가 음수($f''<0$)입니다. 상승폭이 점점 둔화되어 평형점을 찾아가는 중이므로 1차 직선 예측보다 실제 기온이 낮을 수 있습니다.")
+    elif f_prime_now < 0 and f_double_prime < 0:
+        st.warning("❄️ **하강 가속 국면:** 일차도함수($f'<0$)와 이차도함수($f''<0$)가 모두 음수입니다. 기온이 떨어지는 속도가 점점 빨라지고 있습니다.")
+    elif f_prime_now < 0 and f_double_prime > 0:
+        st.info("🌤️ **하강 둔화(반등 준비) 국면:** 기온은 내려가고 있지만($f'<0$), 이차도함수가 양수($f''>0$)이므로 하락세가 진정되고 있습니다.")
+    else:
+        st.success("📏 **등속 변화 국면:** 이차도함수 $f''(t) = 0$ 으로, 일정한 비율로 직선처럼 변하고 있습니다.")
 
-        # 변화율 및 1시간 뒤 예측 기온 계산
-        df_calc['최근3시간_평균변화율_r'] = (df_calc['기온(°C)'] - df_calc['기온(°C)'].shift(3)) / 3.0
-        df_calc['예측_기온(°C)'] = (df_calc['기온(°C)'] + df_calc['최근3시간_평균변화율_r'] * 1).shift(1)
-        df_calc['절대오차(|오차|)'] = (df_calc['기온(°C)'] - df_calc['예측_기온(°C)']).abs()
+    # 그래프 시각화
+    labels = [f"t - 2Δt", f"t - Δt", "현재 (t)", f"예측 (t + Δt)"]
+    df_tab1 = pd.DataFrame({
+        "시점": labels,
+        "관측 기온 f(t)": [f_prev2, f_prev1, f_now, None],
+        "1차 근사 예측 (f + f'Δt)": [None, None, f_now, f_next_1st],
+        "2차 근사 예측 (f'' 반영)": [None, None, f_now, f_next_2nd]
+    }).set_index("시점")
+    st.line_chart(df_tab1, color=["#1f77b4", "#ff7f0e", "#2ca02c"])
 
-        # 마지막 시각 기준 다음 1시간 미래 예측
-        last_temp = df_calc['기온(°C)'].iloc[-1]
-        last_r = df_calc['최근3시간_평균변화율_r'].iloc[-1]
-        next_pred = last_temp + last_r
-        mae = df_calc['절대오차(|오차|)'].mean()
 
-        st.markdown("---")
-        c1, c2 = st.columns(2)
-        c1.metric("입력한 구간의 평균 절대 오차 (MAE)", f"{mae:.2f} °C")
-        c2.metric("마지막 시각 이후 다음 1시간 예측 기온", f"{next_pred:.2f} °C", f"변화율 r = {last_r:+.2f} °C/h")
+# ==============================================================================
+# 탭 2: 책 166~167쪽 원리 (전진법 Marching Method 표 직접 입력 및 실행)
+# ==============================================================================
+with tab2:
+    st.subheader("전진법(Marching Method)으로 한 걸음씩 미래 예측하기")
+    st.markdown("""
+    책 166쪽의 그래프처럼 **매 단계($\Delta t$)마다 새로운 기온 데이터를 반영해 기울기 $f'(t)$를 갱신**하면서 다음 단계의 기온을 예측합니다.
+    아래 표의 **'관측 기온(°C)'** 칸을 더블클릭해 원하는 숫자로 직접 수정해 보세요!
+    """)
+
+    default_marching = pd.DataFrame({
+        "시점(t)": ["1일차", "2일차", "3일차", "4일차", "5일차", "6일차", "7일차", "8일차"],
+        "관측 기온(°C)": [13.0, 15.0, 17.5, 20.5, 22.0, 22.5, 22.2, 21.0]
+    })
+
+    edited_df = st.data_editor(default_marching, num_rows="dynamic", use_container_width=True)
+
+    if len(edited_df) >= 3:
+        df_m = edited_df.copy()
+        df_m["관측 기온(°C)"] = pd.to_numeric(df_m["관측 기온(°C)"], errors="coerce").interpolate().bfill().ffill()
+
+        # 전진법 계산 (Δt = 1 단계 기준)
+        # f'(t) = f(t) - f(t-1)
+        df_m["일차도함수 f'(t)"] = df_m["관측 기온(°C)"].diff(1)
+        # f''(t) = f'(t) - f'(t-1)
+        df_m["이차도함수 f''(t)"] = df_m["일차도함수 f'(t)"].diff(1)
+
+        # 전진법 예측값: t시점에서 계산한 f(t) + f'(t)*1 을 t+1시점에 배치
+        df_m["전진법 예측 기온(°C)"] = (df_m["관측 기온(°C)"] + df_m["일차도함수 f'(t)"]).shift(1)
+        df_m["예측 오차(|관측-예측|)"] = (df_m["관측 기온(°C)"] - df_m["전진법 예측 기온(°C)"]).abs()
+
+        # 다음 미지의 미래 1단계 예측
+        last_t = df_m["관측 기온(°C)"].iloc[-1]
+        last_fp = df_m["일차도함수 f'(t)"].iloc[-1]
+        next_marching_pred = last_t + last_fp
+        mae_marching = df_m["예측 오차(|관측-예측|)"].mean()
+
+        c_m1, c_m2 = st.columns(2)
+        c_m1.metric("전진법 평균 절대 오차 (MAE)", f"{mae_marching:.2f} °C")
+        c_m2.metric("마지막 데이터 다음 단계 예측 기온", f"{next_marching_pred:.2f} °C", f"갱신된 기울기 f' = {last_fp:+.2f}")
 
         # 그래프 출력
-        st.markdown("**📈 입력한 기온 vs 미분 예측 기온 비교 그래프**")
-        plot_df = df_calc.set_index("시각")[['기온(°C)', '예측_기온(°C)']]
-        st.line_chart(plot_df, color=["#1f77b4", "#ff7f0e"])
+        st.line_chart(
+            df_m.set_index("시점(t)")[["관측 기온(°C)", "전진법 예측 기온(°C)"]],
+            color=["#1f77b4", "#ff7f0e"]
+        )
 
-        # 계산 결과 표 출력
-        st.markdown("**📋 시간별 변화율 및 오차 계산 결과**")
+        # 결과 표 출력
         st.dataframe(
-            df_calc.style.format({
-                '기온(°C)': '{:.1f}',
-                '최근3시간_평균변화율_r': '{:+.2f}',
-                '예측_기온(°C)': '{:.2f}',
-                '절대오차(|오차|)': '{:.2f}'
+            df_m.style.format({
+                "관측 기온(°C)": "{:.1f}",
+                "일차도함수 f'(t)": "{:+.2f}",
+                "이차도함수 f''(t)": "{:+.2f}",
+                "전진법 예측 기온(°C)": "{:.2f}",
+                "예측 오차(|관측-예측|)": "{:.2f}"
             }, na_rep="-"),
             use_container_width=True
         )
     else:
-        st.warning("⚠️ 3시간 평균변화율을 계산하려면 최소 4개 이상의 시간 데이터가 필요합니다.")
+        st.warning("최소 3개 이상의 시점 데이터를 입력해 주세요.")
+
+
+# ==============================================================================
+# 탭 3: 책 165~166쪽 핵심 비교 (단순 직선 연장 vs 매번 기울기를 갱신하는 전진법)
+# ==============================================================================
+with tab3:
+    st.subheader("왜 한 번에 먼 미래를 예측하지 않고 '전진법'을 쓸까?")
+    st.markdown("""
+    책 165~166쪽의 설명처럼 **초기 기울기($f'(t_0)$) 하나로 끝까지 직선 예측한 경우(초록선)**와, 
+    **매 단계 기울기를 갱신하는 전진법(주황선)**의 차이를 실제 곡선 데이터(파란선)와 비교해 봅니다.
+    """)
+
+    if len(edited_df) >= 3:
+        df_comp = df_m[["시점(t)", "관측 기온(°C)", "전진법 예측 기온(°C)"]].copy()
+
+        # 초기 두 지점의 기울기 f'(0) 하나만 가지고 끝까지 직선으로 예측한 경우: f(t_0) + f'(t_0) * n
+        t0_temp = df_comp["관측 기온(°C)"].iloc[1]
+        initial_slope = df_comp["관측 기온(°C)"].iloc[1] - df_comp["관측 기온(°C)"].iloc[0]
+
+        linear_preds = [None]
+        for idx in range(1, len(df_comp)):
+            steps = idx - 1
+            linear_preds.append(t0_temp + initial_slope * steps)
+
+        df_comp["초기 직선 고정 예측(°C)"] = linear_preds
+
+        mae_linear = (df_comp["관측 기온(°C)"] - df_comp["초기 직선 고정 예측(°C)"]).abs().iloc[2:].mean()
+
+        comp_c1, comp_c2 = st.columns(2)
+        comp_c1.metric("초기 기울기 고정 직선 예측 오차 (MAE)", f"{mae_linear:.2f} °C", "시간이 갈수록 오차 급증", delta_color="inverse")
+        comp_c2.metric("매 단계 기울기 갱신 전진법 오차 (MAE)", f"{mae_marching:.2f} °C", f"오차 {mae_linear - mae_marching:+.2f} °C 감소")
+
+        st.line_chart(
+            df_comp.set_index("시점(t)")[["관측 기온(°C)", "전진법 예측 기온(°C)", "초기 직선 고정 예측(°C)"]],
+            color=["#1f77b4", "#ff7f0e", "#2ca02c"]
+        )
