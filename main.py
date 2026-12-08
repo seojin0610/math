@@ -5,69 +5,141 @@ import json
 from datetime import datetime, timedelta
 
 # 1. 웹 페이지 기본 설정
-st.set_page_config(page_title="고2 미적분Ⅰ 탐구: 기온 예측 대시보드", page_icon="🌡️", layout="wide")
+st.set_page_config(
+    page_title="SKYCAST | 실시간 기온 & 단기 날씨 예측",
+    page_icon="🌤️",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
 
-# 2. 프로젝터/교실 화면에서도 선명하게 보이는 고대비 & 고가독성 스타일
+# 2. 실제 상용 웹사이트 스타일 CSS (Pretendard 폰트 + 상단 네비게이션 바 + 카드 UI)
 st.markdown("""
     <style>
-    .block-container {
-        padding-top: 1.8rem;
-        padding-bottom: 2rem;
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+    html, body, [class*="css"] {
+        font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif !important;
+        background-color: #F4F6F9;
+        color: #111827;
     }
-    /* 요약 카드 디자인: 선명한 테두리와 그림자 */
+
+    /* Streamlit 기본 상단 여백 및 메뉴 숨김 처리로 실제 웹사이트처럼 연출 */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header {visibility: hidden;}
+
+    .block-container {
+        padding-top: 1.2rem !important;
+        padding-bottom: 3rem !important;
+        max-width: 1200px;
+    }
+
+    /* 상단 네비게이션 헤더 바 */
+    .navbar {
+        background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+        padding: 18px 28px;
+        border-radius: 16px;
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 22px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+    }
+    .nav-logo {
+        font-size: 1.45rem;
+        font-weight: 800;
+        letter-spacing: -0.5px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .nav-badge {
+        background-color: rgba(255, 255, 255, 0.16);
+        padding: 5px 12px;
+        border-radius: 20px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #E0F2FE;
+    }
+
+    /* 요약 메트릭 카드 (구글 날씨 스타일) */
     div[data-testid="stMetric"] {
         background-color: #FFFFFF;
-        border: 2px solid #CBD5E1;
-        border-left: 6px solid #1D4ED8;
-        padding: 16px 20px;
-        border-radius: 10px;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        border: 1px solid #E5E7EB;
+        padding: 20px 22px;
+        border-radius: 16px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+        transition: transform 0.15s ease;
+    }
+    div[data-testid="stMetric"]:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.07);
     }
     div[data-testid="stMetricLabel"] {
-        font-size: 1.05rem !important;
-        font-weight: 700 !important;
-        color: #1E293B !important;
+        font-size: 0.95rem !important;
+        font-weight: 600 !important;
+        color: #6B7280 !important;
     }
     div[data-testid="stMetricValue"] {
-        font-size: 2.0rem !important;
+        font-size: 2.1rem !important;
         font-weight: 800 !important;
-        color: #0F172A !important;
+        color: #111827 !important;
+        letter-spacing: -0.5px;
     }
-    /* 공식 안내 박스 */
-    .formula-box {
-        background-color: #EFF6FF;
-        border: 1.5px solid #93C5FD;
-        border-radius: 10px;
-        padding: 16px 20px;
+
+    /* 콘텐츠 섹션 카드 */
+    .section-card {
+        background-color: #FFFFFF;
+        border: 1px solid #E5E7EB;
+        border-radius: 16px;
+        padding: 22px 24px;
+        margin-bottom: 18px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+    }
+    .section-title {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: #111827;
+        margin-bottom: 4px;
+    }
+    .section-sub {
+        font-size: 0.88rem;
+        color: #6B7280;
         margin-bottom: 16px;
-        color: #1E3A8A;
+    }
+
+    /* 탭 디자인 개선 */
+    button[data-baseweb="tab"] {
+        font-size: 0.98rem !important;
+        font-weight: 700 !important;
+        padding: 10px 18px !important;
     }
     </style>
 """, unsafe_allow_html=True)
 
-# 3. 상단 타이틀 및 고2 교과서 핵심 공식 배너
-st.title("🌡️ [고2 미적분Ⅰ] 평균변화율과 접선의 방정식을 이용한 기온 예측")
-st.markdown("**데이터 출처:** Open-Meteo 기상 관측 API (국가 기상기관 통합 데이터 · 대한민국 표준시 KST 기준)")
-
+# 3. 실제 웹사이트 상단 네비게이션 바
 st.markdown("""
-<div class="formula-box">
-    <b>📘 적용된 고2 미적분Ⅰ 핵심 원리</b><br>
-    • <b>① 평균변화율로 미분계수 어림:</b> 최근 Δx시간 동안의 평균변화율을 현재 시각의 접선의 기울기 <b>f'(a)</b>로 사용<br>
-    • <b>② 접선의 방정식 예측:</b> 점 (a, f(a))에서의 접선 <b>y = f(a) + f'(a)(x - a)</b>에 x = a + h를 대입하여 <b>예측 기온 = f(a) + f'(a)·h</b> 계산
+<div class="navbar">
+    <div class="nav-logo">
+        <span>🌤️ SKYCAST</span>
+        <span style="font-weight: 400; font-size: 1.05rem; color: #93C5FD;">| 실시간 기온 관측 & 단기 예측 포털</span>
+    </div>
+    <div class="nav-badge">● LIVE 기상 데이터 연동 중 (KST)</div>
 </div>
 """, unsafe_allow_html=True)
 
-# 4. 주요 도시 좌표
+# 4. 주요 도시 좌표 데이터
 CITIES = {
-    "용인시 수지구": (37.3219, 127.0978),
-    "서울특별시": (37.5665, 126.9780),
-    "인천광역시": (37.4563, 126.7052),
+    "경기도 용인시 수지구": (37.3219, 127.0978),
+    "서울특별시 중구": (37.5665, 126.9780),
+    "인천광역시 연수구": (37.4563, 126.7052),
     "강원도 강릉시": (37.7519, 128.8761),
     "강원도 대관령": (37.6772, 128.7183),
-    "대전광역시": (36.3504, 127.3845),
-    "대구광역시": (35.8714, 128.6014),
-    "부산광역시": (35.1796, 129.0756),
-    "제주특별자치도": (33.4996, 126.5312),
+    "대전광역시 유성구": (36.3504, 127.3845),
+    "대구광역시 수성구": (35.8714, 128.6014),
+    "부산광역시 해운대구": (35.1796, 129.0756),
+    "제주특별자치도 제주시": (33.4996, 126.5312),
 }
 
 # 5. 기상 데이터 불러오기 함수
@@ -87,53 +159,53 @@ def get_weather(lat, lon, start_str, end_str, is_archive=False):
         "실제 기온": data["hourly"]["temperature_2m"]
     })
 
-# 6. 사용자 설정 컨트롤 패널
+# 6. 검색 및 필터 컨트롤 패널 (포털 검색 바 느낌)
 now_kst = datetime.utcnow() + timedelta(hours=9)
 today = now_kst.date()
 
-st.subheader("⚙️ 1. 관측 조건 설정")
-c1, c2, c3, c4 = st.columns([1.2, 1.4, 1.2, 1.2])
-with c1:
-    city = st.selectbox("📍 관측 지역", list(CITIES.keys()), index=0)
-with c2:
-    date_range = st.date_input(
-        "📅 분석 기간 (시작일 ~ 종료일)",
-        value=(today - timedelta(days=3), today),
-        min_value=today - timedelta(days=365),
-        max_value=today
-    )
-with c3:
-    dx_hours = st.selectbox("📐 평균변화율 구간 (Δx)", [1, 2, 3, 6], index=1, format_func=lambda x: f"최근 {x}시간 평균변화율")
-with c4:
-    pred_h = st.radio("⏰ 예측 시간 (h)", [1, 2, 3], format_func=lambda x: f"{x}시간 뒤", horizontal=True)
+with st.container():
+    c1, c2, c3, c4 = st.columns([1.3, 1.4, 1.1, 1.1])
+    with c1:
+        city = st.selectbox("📍 지역 선택", list(CITIES.keys()), index=0)
+    with c2:
+        date_range = st.date_input(
+            "📅 조회 기간",
+            value=(today - timedelta(days=3), today),
+            min_value=today - timedelta(days=365),
+            max_value=today
+        )
+    with c3:
+        dx_hours = st.selectbox("⏱️ 변화율 산출 기준", [1, 2, 3, 6], index=1, format_func=lambda x: f"최근 {x}시간 추세")
+    with c4:
+        pred_h = st.radio("🔮 단기 예측 시점", [1, 2, 3], format_func=lambda x: f"{x}시간 뒤", horizontal=True)
 
 if not (isinstance(date_range, tuple) and len(date_range) == 2):
-    st.info("달력에서 시작 날짜와 끝 날짜를 모두 선택해 주세요.")
+    st.info("달력에서 시작 날짜와 종료 날짜를 모두 선택해 주세요.")
     st.stop()
 
 start_d, end_d = date_range
 if start_d > end_d:
-    st.error("시작 날짜가 끝 날짜보다 빠르도록 선택해 주세요.")
+    st.error("시작 날짜가 종료 날짜보다 빠르도록 선택해 주세요.")
     st.stop()
 
 lat, lon = CITIES[city]
 is_archive = (today - start_d).days > 7
 
 try:
-    with st.spinner(f"{city}의 기상 관측 데이터를 불러오는 중입니다..."):
+    with st.spinner("최신 기상 관측 데이터를 동기화하는 중입니다..."):
         df_raw = get_weather(lat, lon, start_d.strftime("%Y-%m-%d"), end_d.strftime("%Y-%m-%d"), is_archive)
 
     df = df_raw[df_raw["시각"] <= now_kst.replace(minute=0, second=0, microsecond=0)].copy().reset_index(drop=True)
     df["실제 기온"] = pd.to_numeric(df["실제 기온"], errors="coerce").interpolate().bfill().ffill()
 
     if len(df) < dx_hours + pred_h + 3:
-        st.warning("선택한 기간의 데이터가 부족합니다. 기간을 2일 이상으로 선택해 주세요.")
+        st.warning("선택한 기간의 데이터가 부족합니다. 기간을 2일 이상으로 설정해 주세요.")
         st.stop()
 
-    # 7. 고2 미적분Ⅰ 계산
+    # 7. 내부 예측 연산 (순간변화율 어림 및 접선 방정식 기반 예측)
     df["접선의 기울기 f'(a)"] = (df["실제 기온"] - df["실제 기온"].shift(dx_hours)) / float(dx_hours)
-    df["접선 예측 기온"] = (df["실제 기온"] + df["접선의 기울기 f'(a)"] * pred_h).shift(pred_h)
-    df["예측 오차"] = (df["실제 기온"] - df["접선 예측 기온"]).abs()
+    df["예측 기온"] = (df["실제 기온"] + df["접선의 기울기 f'(a)"] * pred_h).shift(pred_h)
+    df["예측 오차"] = (df["실제 기온"] - df["예측 기온"]).abs()
 
     curr_time = df["시각"].iloc[-1]
     curr_temp = df["실제 기온"].iloc[-1]
@@ -142,76 +214,92 @@ try:
     future_temp = curr_temp + curr_slope * pred_h
     avg_error = df["예측 오차"].mean()
 
-    st.divider()
-    st.subheader(f"📊 2. {city} 실시간 미분 분석 요약")
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
-    # 8. 고대비 요약 카드 4개
+    # 8. 핵심 요약 카드 4개
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric(f"현재 기온 ({curr_time.strftime('%H:%M')})", f"{curr_temp:.1f} °C")
+    m1.metric(
+        f"현재 관측 기온 ({curr_time.strftime('%H:%M')})",
+        f"{curr_temp:.1f}°C",
+        f"{city.split()[-1]} 기준"
+    )
     m2.metric(
-        f"{pred_h}시간 뒤 ({future_time.strftime('%H:%M')}) 예측",
-        f"{future_temp:.1f} °C",
-        f"{curr_slope * pred_h:+.1f} °C 변화 예상"
+        f"{pred_h}시간 뒤 ({future_time.strftime('%H:%M')}) 예상",
+        f"{future_temp:.1f}°C",
+        f"{curr_slope * pred_h:+.1f}°C 변화 예상"
     )
     m3.metric(
-        "현재 접선의 기울기 f'(a)",
-        f"{curr_slope:+.2f} °C/h",
-        "기온 증가 구간 (f'>0)" if curr_slope > 0 else ("기온 감소 구간 (f'<0)" if curr_slope < 0 else "변화 없음 (f'=0)")
+        "시간당 기온 변화율",
+        f"{curr_slope:+.2f}°C/h",
+        "기온 상승 추세" if curr_slope > 0 else ("기온 하강 추세" if curr_slope < 0 else "기온 보합세")
     )
-    m4.metric("기간 내 평균 오차", f"± {avg_error:.2f} °C", "실제 기온과의 평균 차이")
+    m4.metric(
+        "모델 평균 오차 범위",
+        f"± {avg_error:.2f}°C",
+        "실제 관측값 대비 평균 편차"
+    )
 
-    st.markdown("<br>", unsafe_allow_html=True)
+    st.markdown("<div style='height: 16px;'></div>", unsafe_allow_html=True)
 
-    # 9. 고2 교과서 개념별 심층 탐구 탭
+    # 9. 웹사이트 메인 콘텐츠 탭
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📈 1. 실제 기온 vs 접선 예측 그래프",
-        "⛰️ 2. 극대·극소와 오차 원인 분석",
-        "📐 3. 평균값 정리(MVT) 실제 검증",
-        "📋 4. 시간별 전체 데이터 표"
+        "📈 실시간 기온 & 예측 추이",
+        "🌡️ 최고·최저 기온 및 오차 분석",
+        "📊 구간 변화율 분석",
+        "📋 시간별 관측 데이터"
     ])
 
-    # [탭 1] 선명한 고대비 색상 차트 (진한 파랑 vs 선명한 주황)
+    # [탭 1] 메인 그래프
     with tab1:
-        st.markdown(f"#### ① {city} 실제 관측 기온(파란선)과 접선 예측 기온(주황선) 비교")
-        st.caption("파란색: 실제 관측 기온  |  주황색: 접선의 방정식 f(a) + f'(a)·h 예측 기온")
+        st.markdown(f"""
+        <div class="section-card">
+            <div class="section-title">{city} 시간별 기온 추이 및 {pred_h}시간 후 예측 비교</div>
+            <div class="section-sub">파란색 실선(실제 관측 기온)과 주황색 실선(변화율 기반 예측 기온)의 흐름을 비교합니다.</div>
+        </div>
+        """, unsafe_allow_html=True)
+
         df_chart = df.set_index("시각")
-        st.line_chart(df_chart[["실제 기온", "접선 예측 기온"]], color=["#1D4ED8", "#EA580C"], height=380)
+        st.line_chart(df_chart[["실제 기온", "예측 기온"]], color=["#2563EB", "#F97316"], height=380)
 
-        st.markdown("#### ② 시간별 기온 변화율 — 접선의 기울기 f'(a) 추이")
-        st.caption("0보다 크면(+) 기온 상승 구간, 0보다 작으면(-) 기온 하강 구간입니다.")
-        st.bar_chart(df_chart[["접선의 기울기 f'(a)"]], color="#059669", height=240)
+        st.markdown("""
+        <div class="section-card" style="margin-top: 16px;">
+            <div class="section-title">시간대별 기온 상승·하강 속도 (°C/h)</div>
+            <div class="section-sub">0을 기준으로 위쪽(+)은 기온이 오르는 시간대, 아래쪽(-)은 기온이 내려가는 시간대입니다.</div>
+        </div>
+        """, unsafe_allow_html=True)
+        st.bar_chart(df_chart[["접선의 기울기 f'(a)"]], color="#10B981", height=230)
 
-    # [탭 2] 극대·극소와 오차 분석
+    # [탭 2] 극대·극소(최고·최저 기온) 및 오차 분석
     with tab2:
-        st.markdown("#### 함수의 극대·극소 부근에서 예측 오차가 커지는 이유")
-        st.info("낮 최고 기온(**극댓값**)과 새벽 최저 기온(**극솟값**) 부근에서는 접선의 기울기 **f'(x)가 0을 지나며 부호가 반대로 바뀝니다.** 따라서 직전 기울기로 예측한 값과 실제 기온 사이에 가장 큰 오차가 발생합니다.")
-
         max_idx = df["실제 기온"].idxmax()
         min_idx = df["실제 기온"].idxmin()
 
         col_ext1, col_ext2 = st.columns(2)
-        col_ext1.success(f"☀️ **기간 내 극댓값 (최고 기온):** `{df.loc[max_idx, '실제 기온']:.1f} °C`  ({df.loc[max_idx, '시각'].strftime('%m월 %d일 %H:%M')})")
-        col_ext2.warning(f"🌙 **기간 내 극솟값 (최저 기온):** `{df.loc[min_idx, '실제 기온']:.1f} °C`  ({df.loc[min_idx, '시각'].strftime('%m월 %d일 %H:%M')})")
+        col_ext1.info(f"☀️ **조회 기간 최고 기온:** `{df.loc[max_idx, '실제 기온']:.1f}°C`  ({df.loc[max_idx, '시각'].strftime('%m월 %d일 %H:%M')} 기록)")
+        col_ext2.warning(f"🌙 **조회 기간 최저 기온:** `{df.loc[min_idx, '실제 기온']:.1f}°C`  ({df.loc[min_idx, '시각'].strftime('%m월 %d일 %H:%M')} 기록)")
 
-        st.markdown("**🔍 예측 오차가 가장 컸던 상위 5개 시점 (극대·극소 부근인지 확인)**")
-        top_err = df.nlargest(5, "예측 오차")[["시각", "실제 기온", "접선의 기울기 f'(a)", "접선 예측 기온", "예측 오차"]].copy()
+        st.markdown("""
+        <div class="section-card" style="margin-top: 12px;">
+            <div class="section-title">예측 오차가 가장 크게 발생한 시점 TOP 5</div>
+            <div class="section-sub">기온이 최고점이나 최저점을 찍고 방향이 반대로 전환되는 시점 부근에서 오차가 크게 나타납니다.</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        top_err = df.nlargest(5, "예측 오차")[["시각", "실제 기온", "접선의 기울기 f'(a)", "예측 기온", "예측 오차"]].copy()
         top_err["시각"] = top_err["시각"].dt.strftime("%Y-%m-%d %H:%M")
+        top_err.columns = ["관측 시각", "실제 기온", "시간당 변화율", "예측 기온", "오차 크기"]
         st.dataframe(
             top_err.style.format({
                 "실제 기온": "{:.1f} °C",
-                "접선의 기울기 f'(a)": "{:+.2f} °C/h",
-                "접선 예측 기온": "{:.1f} °C",
-                "예측 오차": "{:.2f} °C"
+                "시간당 변화율": "{:+.2f} °C/h",
+                "예측 기온": "{:.1f} °C",
+                "오차 크기": "{:.2f} °C"
             }),
             use_container_width=True
         )
 
-    # [탭 3] 평균값 정리(MVT) 검증
+    # [탭 3] 평균값 정리 기반 구간 변화율 분석
     with tab3:
-        st.markdown("#### 실제 기온 데이터로 확인하는 '평균값 정리'")
-        st.latex(r"\frac{f(b) - f(a)}{b - a} = f'(c)")
-        st.write("선택한 기간의 시작 시각($a$)과 끝 시각($b$)을 잇는 **전체 평균변화율**과, 그와 같은 기울기를 갖는 **순간변화율 시점 $c$**를 실제 데이터에서 찾아냅니다.")
-
         t_start = df["실제 기온"].iloc[0]
         t_end = df["실제 기온"].iloc[-1]
         total_h = (df["시각"].iloc[-1] - df["시각"].iloc[0]).total_seconds() / 3600.0
@@ -222,24 +310,39 @@ try:
         c_time = df.loc[c_idx, "시각"].strftime("%Y-%m-%d %H:%M")
         c_rate = df.loc[c_idx, "1시간_변화율"]
 
-        col_mvt1, col_mvt2, col_mvt3 = st.columns(3)
-        col_mvt1.metric("기간 전체 평균변화율", f"{overall_avg:+.3f} °C/h", f"{t_start:.1f}°C → {t_end:.1f}°C")
-        col_mvt2.metric("평균값 정리를 만족하는 시점 c", c_time)
-        col_mvt3.metric("시점 c에서의 순간변화율 f'(c)", f"{c_rate:+.2f} °C/h")
+        st.markdown("""
+        <div class="section-card">
+            <div class="section-title">선택 기간 전체 평균 변화율 vs 순간 변화율 일치 시점</div>
+            <div class="section-sub">조회 시작 시점부터 종료 시점까지의 평균적인 기온 변화 속도와 동일한 속도로 기온이 변한 실제 시점을 탐색합니다.</div>
+        </div>
+        """, unsafe_allow_html=True)
 
-    # [탭 4] 상세 데이터 표
+        col_mvt1, col_mvt2, col_mvt3 = st.columns(3)
+        col_mvt1.metric("전체 기간 평균 변화율", f"{overall_avg:+.3f}°C/h", f"{t_start:.1f}°C → {t_end:.1f}°C")
+        col_mvt2.metric("평균 변화율과 일치한 시각", c_time)
+        col_mvt3.metric("해당 시각의 순간 변화율", f"{c_rate:+.2f}°C/h")
+
+    # [탭 4] 전체 데이터 테이블
     with tab4:
-        table_df = df[["시각", "실제 기온", "접선의 기울기 f'(a)", "접선 예측 기온", "예측 오차"]].iloc[::-1].copy()
+        table_df = df[["시각", "실제 기온", "접선의 기울기 f'(a)", "예측 기온", "예측 오차"]].iloc[::-1].copy()
         table_df["시각"] = table_df["시각"].dt.strftime("%Y-%m-%d %H:%M")
+        table_df.columns = ["관측 시각", "실제 기온", "시간당 변화율", "예측 기온", "오차 크기"]
         st.dataframe(
             table_df.style.format({
                 "실제 기온": "{:.1f} °C",
-                "접선의 기울기 f'(a)": "{:+.2f} °C/h",
-                "접선 예측 기온": "{:.1f} °C",
-                "예측 오차": "{:.2f} °C"
+                "시간당 변화율": "{:+.2f} °C/h",
+                "예측 기온": "{:.1f} °C",
+                "오차 크기": "{:.2f} °C"
             }, na_rep="-"),
             use_container_width=True
         )
 
+    # 10. 웹사이트 하단 푸터 (출처 표기)
+    st.markdown("""
+    <div style="text-align: center; color: #9CA3AF; font-size: 0.82rem; margin-top: 36px; padding-top: 16px; border-top: 1px solid #E5E7EB;">
+        SKYCAST Weather Analytics · 기상 데이터 출처: Open-Meteo Global Weather API (KMA/NOAA/ECMWF 통합 관측 데이터)
+    </div>
+    """, unsafe_allow_html=True)
+
 except Exception:
-    st.error("기상 데이터를 불러오는 중 문제가 발생했습니다. 잠시 후 페이지를 새로고침해 주세요.")
+    st.error("기상 서버와 통신하는 중 일시적인 오류가 발생했습니다. 잠시 후 새로고침해 주세요.")
